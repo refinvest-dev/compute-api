@@ -1,6 +1,6 @@
 # AGENTS.md — refinvest-compute
 
-> Codex 및 기타 코딩 에이전트가 `refinvest-compute`에서 작업하기 전에 반드시 읽는 진입 문서다.
+> Codex·Claude Code 등 코딩 에이전트가 `refinvest-compute`에서 작업하기 전에 반드시 읽는 진입 문서다.
 
 ## 1. 역할
 
@@ -242,3 +242,10 @@ Temporal/Execution 변경은 반드시 결정론 및 cross-calendar regression t
   Compute 저장소에 커밋하지 않는다.
 - integration harness의 기동 절차·환경 변수·실행 증적은 `../../integration/README.md`와
   `../../integration/AGENTS.md`를 정본으로 하며, 이 파일에는 중복해서 관리하지 않는다.
+
+## 14. 에이전트 도구 호환
+
+이 파일은 Codex와 Claude Code가 공유하는 단일 정본이다. Claude는 [CLAUDE.md](CLAUDE.md)의 `@AGENTS.md` import로 읽는다.
+도구 전용 설정만 `CLAUDE.md`·`.claude/`에 두고 규칙을 복제하지 않는다. 공용 절차는 `.agents/skills/`가 정본이다.
+12절 완료 전 검증의 실행 명령은 [verify-change skill](.agents/skills/verify-change/SKILL.md)을 따르며, 문서 링크·anchor는
+`python -B scripts/check-doc-links.py --changed`(전체는 인수 없이)로 검사한다.

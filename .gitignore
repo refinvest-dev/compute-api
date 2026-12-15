@@ -14,3 +14,7 @@ wheels/
 
 # Local pull-request draft; intentionally not versioned.
 PR_BODY.md
+
+# Claude Code local
+CLAUDE.local.md
+.claude/settings.local.json
