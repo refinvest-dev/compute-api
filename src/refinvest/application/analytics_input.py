@@ -181,11 +181,17 @@ def verify_inputs(
         raise AnalyticsInputFailure("INPUT_HASH_MISMATCH")
     counts = input_mapping(manifest.get("counts"))
     units = _array(manifest.get("reviewUnits"))
-    references = _array(ledger["sourceEvidenceReferences"])
+    # The manifest counts the Normalization result's distinct snapshots. Records can share one,
+    # and no record references the snapshot of a deduplicated source row, so the references
+    # here bound that count only from below.
+    referenced_snapshots = {
+        str(input_mapping(item).get("snapshotId"))
+        for item in _array(ledger["sourceEvidenceReferences"])
+    }
     if (
         counts.get("canonicalRecordCount") != len(records)
         or counts.get("reviewUnitCount") != len(units)
-        or counts.get("sourceEvidenceSnapshotCount") != len(references)
+        or input_integer(counts.get("sourceEvidenceSnapshotCount")) < len(referenced_snapshots)
         or counts.get("positionAllocationCount")
         != sum(len(_array(input_mapping(unit).get("allocations"))) for unit in units)
     ):
