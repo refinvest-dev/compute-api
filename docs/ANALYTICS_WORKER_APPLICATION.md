@@ -104,3 +104,20 @@ AR-08 정책 결정, AR-09 구현, AR-10 운영 검증에서 다룬다.
 재사용했다. 반환 row의 독립성과 기존 순서·전체 hash를 보존한다. 전후 36개 합성 표본,
 전체 suite·실제 PostgreSQL·32 episode ASGI/worker/ACK smoke와 미검증 Core E2E 범위는
 [projection 개선 검증](ANALYTICS_PROJECTION_SCALARS.md)에 기록했다. 실행 제한·격리 정책은 별도다.
+
+## 6. 입력 schema 이름 묶음
+
+`application/analytics_input.py`는 `ledgerRevisionContent`의 `canonicalSchemaVersion`·
+`reviewUnitSchemaVersion`과 `reconciliationManifest`의 `manifestVersion`을 다음 두 묶음 중 하나로만
+받는다. 묶음을 섞으면 거절한다. ledger의 두 값이 어느 묶음도 아니면 `VERSION_INCOMPATIBLE`,
+`manifestVersion`이 ledger와 다른 묶음이면 `INPUT_SCHEMA_UNSUPPORTED`다.
+
+| 묶음 | `canonicalSchemaVersion` | `reviewUnitSchemaVersion` | `manifestVersion` | 출처 |
+|---|---|---|---|---|
+| registry | `CANONICAL_TRADING_RECORD_V1` | `FUTURES_POSITION_EPISODE_V1` | `TRADING_RECONCILIATION_MANIFEST_V1` | `trading_review/versions.py`, 정규화 결과 |
+| vector | `CANONICAL_V1` | `REVIEW_UNIT_V1` | `MANIFEST_V1` | Context `fixtures/trading-analytics/` 합성 고정 vector |
+
+vector 묶음은 임시다(2026-12-22 결정). Context의 고정 vector가 registry 이름으로 바뀌고 이 저장소의
+`tests/fixtures/trading_review/analytics_protocol/` 사본을 동기화한 뒤, 코드와 test에서 vector 묶음을
+지우고 이 절을 갱신한다. Context 변경은 artifact bytes, `manifestHash`, `analysisInputHash`와
+결과 digest를 함께 바꾼다.
