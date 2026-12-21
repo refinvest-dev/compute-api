@@ -31,8 +31,21 @@ from refinvest.trading_review.model import (
     ReconciliationStatus,
     ReconstructionStatus,
 )
+from refinvest.trading_review.versions import (
+    CANONICAL_SCHEMA_V1,
+    MANIFEST_SCHEMA_V1,
+    REVIEW_UNIT_SCHEMA_V1,
+)
 
 _DECIMAL = re.compile(r"^(0|-?[1-9][0-9]*|-?(0|[1-9][0-9]*)\.[0-9]*[1-9])$")
+
+# ((canonicalSchemaVersion, reviewUnitSchemaVersion), manifestVersion). A set is accepted only
+# whole. The second set is what the Context fixed vector uses;
+# docs/ANALYTICS_WORKER_APPLICATION.md says when to remove it.
+_SCHEMA_NAME_SETS = (
+    ((CANONICAL_SCHEMA_V1, REVIEW_UNIT_SCHEMA_V1), MANIFEST_SCHEMA_V1),
+    (("CANONICAL_V1", "REVIEW_UNIT_V1"), "MANIFEST_V1"),
+)
 
 
 class AnalyticsInputFailure(AnalyticsContractError):
@@ -120,10 +133,11 @@ def verify_inputs(
         or ledger["ledgerContentHash"] != identity["ledgerContentHash"]
     ):
         raise AnalyticsInputFailure("INPUT_HASH_MISMATCH")
-    if (
-        ledger["canonicalSchemaVersion"] != "CANONICAL_V1"
-        or ledger["reviewUnitSchemaVersion"] != "REVIEW_UNIT_V1"
-    ):
+    ledger_names = (ledger["canonicalSchemaVersion"], ledger["reviewUnitSchemaVersion"])
+    manifest_name = next(
+        (manifest for names, manifest in _SCHEMA_NAME_SETS if names == ledger_names), None
+    )
+    if manifest_name is None:
         raise AnalyticsInputFailure("VERSION_INCOMPATIBLE")
     records = _array(ledger["canonicalRecords"])
     record_ids = [str(input_mapping(record).get("recordId")) for record in records]
@@ -160,7 +174,7 @@ def verify_inputs(
         "quantityConservationPassed",
         "cashFlowConservationPassed",
     }
-    if set(manifest) != expected_manifest_fields or manifest["manifestVersion"] != "MANIFEST_V1":
+    if set(manifest) != expected_manifest_fields or manifest["manifestVersion"] != manifest_name:
         raise AnalyticsInputFailure("INPUT_SCHEMA_UNSUPPORTED")
     if manifest.get("manifestHashSpecificationVersion") != "TRADING_NORMALIZATION_RESULT_HASH_V1":
         raise AnalyticsInputFailure("INPUT_SCHEMA_UNSUPPORTED")

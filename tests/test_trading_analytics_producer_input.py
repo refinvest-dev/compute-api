@@ -38,6 +38,7 @@ def _published_inputs(
     """Assemble the two artifacts from a V2 terminal result, one evidence reference per record."""
     source = request_for(trades, positions)
     identity = normalization_identity_for(source)
+    versions: Any = identity["targetVersionSet"]
     now = datetime(2026, 1, 5, tzinfo=UTC)
     payload: dict[str, Any] = build_normalization_payload(
         normalize_and_reconstruct(source),
@@ -49,7 +50,7 @@ def _published_inputs(
         deletion_generation=0,
         input_set_hash=input_set_hash_for(identity),
         hash_specification_version=str(identity["hashSpecificationVersion"]),
-        target_version_set=identity["targetVersionSet"],  # type: ignore[arg-type]
+        target_version_set=versions,
         artifacts=source.artifacts,
         masking_key=b"synthetic-masking-key",
         created_at=now,
@@ -76,10 +77,8 @@ def _published_inputs(
         "schemaVersion": "TRADING_ANALYTICS_LEDGER_INPUT_V1",
         "ledgerRevisionId": "revision",
         "ledgerContentHash": ledger_hash,
-        # The validator still expects the fixed vector's names, not the producer's
-        # CANONICAL_TRADING_RECORD_V1 / FUTURES_POSITION_EPISODE_V1 / manifest schema name.
-        "canonicalSchemaVersion": "CANONICAL_V1",
-        "reviewUnitSchemaVersion": "REVIEW_UNIT_V1",
+        "canonicalSchemaVersion": versions["normalizer"]["canonicalSchemaVersion"],
+        "reviewUnitSchemaVersion": versions["reconstruction"]["reviewUnitSchemaVersion"],
         "instrumentDescriptors": [
             {
                 "instrumentId": item.instrument_id,
@@ -98,7 +97,6 @@ def _published_inputs(
         "sourceEvidenceReferences": references,
         "reviewUnitEngineInputs": payload["analyticsInputSupplement"]["reviewUnitEngineInputs"],
     }
-    manifest["manifestVersion"] = "MANIFEST_V1"
     request = _request_for(ledger, manifest)
     return request, ledger, manifest
 
@@ -154,3 +152,66 @@ def test_snapshot_count_below_the_referenced_snapshots_is_refused(declared: obje
     manifest["counts"]["sourceEvidenceSnapshotCount"] = declared
     with pytest.raises(AnalyticsInputFailure, match="INPUT_SCHEMA_UNSUPPORTED"):
         adapt_inputs(_request_for(ledger, manifest), ledger, manifest)
+
+
+REGISTRY_NAMES = (
+    "CANONICAL_TRADING_RECORD_V1",
+    "FUTURES_POSITION_EPISODE_V1",
+    "TRADING_RECONCILIATION_MANIFEST_V1",
+)
+VECTOR_NAMES = ("CANONICAL_V1", "REVIEW_UNIT_V1", "MANIFEST_V1")
+
+
+def _named(
+    canonical: object, review_unit: object, manifest_version: object
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    _, ledger, manifest = _published_inputs([OPENING, CLOSING], POSITIONS)
+    ledger["canonicalSchemaVersion"] = canonical
+    ledger["reviewUnitSchemaVersion"] = review_unit
+    manifest["manifestVersion"] = manifest_version
+    return _request_for(ledger, manifest), ledger, manifest
+
+
+def test_producer_writes_the_registry_names() -> None:
+    _, ledger, manifest = _published_inputs([OPENING, CLOSING], POSITIONS)
+    assert (
+        ledger["canonicalSchemaVersion"],
+        ledger["reviewUnitSchemaVersion"],
+        manifest["manifestVersion"],
+    ) == REGISTRY_NAMES
+
+
+@pytest.mark.parametrize("names", [REGISTRY_NAMES, VECTOR_NAMES], ids=["registry", "vector"])
+def test_whole_schema_name_set_is_accepted(names: tuple[str, str, str]) -> None:
+    episodes, records, _, _ = adapt_inputs(*_named(*names))
+    assert (len(episodes), len(records)) == (1, 7)
+
+
+@pytest.mark.parametrize(
+    ("canonical", "review_unit"),
+    [
+        pytest.param(REGISTRY_NAMES[0], VECTOR_NAMES[1], id="mixed-sets"),
+        pytest.param(VECTOR_NAMES[0], REGISTRY_NAMES[1], id="mixed-sets-reversed"),
+        pytest.param(VECTOR_NAMES[0], "REVIEW_V1", id="unknown-name"),
+        pytest.param([REGISTRY_NAMES[0]], REGISTRY_NAMES[1], id="not-a-string"),
+    ],
+)
+def test_ledger_schema_names_outside_a_set_are_refused(
+    canonical: object, review_unit: object
+) -> None:
+    with pytest.raises(AnalyticsInputFailure, match="VERSION_INCOMPATIBLE"):
+        adapt_inputs(*_named(canonical, review_unit, REGISTRY_NAMES[2]))
+
+
+@pytest.mark.parametrize(
+    ("ledger_names", "manifest_version"),
+    [
+        pytest.param(REGISTRY_NAMES, VECTOR_NAMES[2], id="registry-ledger"),
+        pytest.param(VECTOR_NAMES, REGISTRY_NAMES[2], id="vector-ledger"),
+    ],
+)
+def test_manifest_version_of_the_other_set_is_refused(
+    ledger_names: tuple[str, str, str], manifest_version: str
+) -> None:
+    with pytest.raises(AnalyticsInputFailure, match="INPUT_SCHEMA_UNSUPPORTED"):
+        adapt_inputs(*_named(ledger_names[0], ledger_names[1], manifest_version))
