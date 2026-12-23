@@ -1440,7 +1440,13 @@ components:
         resultHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V1] }
         retryPolicyVersion: { type: string, enum: [ANALYTICS_RETRY_V1] }
         resultDeliveryPolicy: { $ref: '#/components/schemas/AnalyticsResultDeliveryPolicy' }
-        deletionGeneration: { type: integer, format: int64, minimum: 0 }
+        deletionGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+          description: |
+            Analysis Run의 실행 fence다(ADR-105 C1). Core는 접수한 Run에 0을 보내고 삭제로 막힌 Run의 stale 판정에서 current 값을
+            1로 ACK한다. Session·Book·Account의 삭제 generation이 아니다. Compute는 값을 저장·echo할 뿐 현재 값과 비교하지 않는다.
         attemptToken: { type: string }
 
     AnalyticsResultDeliveryPolicy:
