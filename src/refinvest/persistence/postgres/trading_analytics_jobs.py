@@ -27,6 +27,7 @@ from refinvest.persistence.postgres.analytics_documents import (
     status_row,
 )
 from refinvest.persistence.postgres.analytics_executions import (
+    analytics_run_lock,
     bind_current_process,
     release_gone_executions,
 )
@@ -66,6 +67,14 @@ class PostgresAnalyticsJobRepository:
     ) -> tuple[dict[str, object], bool]:
         job_id = str(uuid4())
         with self._connection() as connection, connection.cursor() as cursor:
+            # Run fence first: a committed tombstone rejects every later create and replay.
+            analytics_run_lock(cursor, cast(str, request["coreAnalysisRunId"]))
+            cursor.execute(
+                "SELECT 1 FROM trading_analytics_deletions WHERE core_analysis_run_id=%s",
+                (request["coreAnalysisRunId"],),
+            )
+            if cursor.fetchone() is not None:
+                raise AnalyticsJobConflict("RUN_DELETED")
             cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key_hash,))
             cursor.execute(
                 "SELECT request_fingerprint, job_id FROM trading_analytics_idempotency "
@@ -204,6 +213,9 @@ class PostgresAnalyticsJobRepository:
             row = cursor.fetchone()
             if row is None:
                 raise AnalyticsJobUnavailable("JOB_NOT_FOUND")
+            if row["cancellation_requested"]:
+                # Deletion pending: new grants would recreate input access for a fenced Run.
+                raise AnalyticsJobConflict("RUN_DELETED")
             cutoff = datetime.fromisoformat(
                 str(update["expectedRetryCutoffAt"]).replace("Z", "+00:00")
             )
