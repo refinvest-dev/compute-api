@@ -98,6 +98,29 @@ def _expire_lease() -> None:
         )
 
 
+def _grant_update(jobs, request: dict[str, Any], job_id: str) -> dict[str, Any]:
+    return {
+        "mode": "REPLACE_QUEUED_GRANTS",
+        "expectedGrantRevision": 0,
+        "expectedAttemptToken": request["attemptToken"],
+        "nextAttemptToken": request["attemptToken"],
+        "expectedInputHash": request["expectedInputHash"],
+        "versionSetHash": request["targetVersionSet"]["versionSetHash"],
+        "deletionGeneration": request["deletionGeneration"],
+        "expectedRetryCutoffAt": jobs.get(job_id)["retryCutoffAt"],
+        "ledgerRevisionContent": request["ledgerRevisionContent"],
+        "reconciliationManifest": request["reconciliationManifest"],
+    }
+
+
+def _grants_cleared(job_id: str) -> bool:
+    with connect(URL) as connection:
+        return connection.execute(
+            "SELECT grants_encrypted IS NULL FROM trading_analytics_jobs WHERE job_id=%s",
+            (job_id,),
+        ).fetchone()[0]
+
+
 def test_unknown_job_is_fenced_before_late_create_and_any_key_replay():
     # The create response was lost, so Core never learned a job ID; deletion works from the Run.
     jobs, deletion, request, command = _fixture()
@@ -180,18 +203,7 @@ def test_pending_deletion_blocks_claim_grant_refresh_and_retry():
     assert deletion.purge(command).verified_at is None
     _expire_lease()
     assert jobs.claim_next("reclaiming-worker") is None
-    update = {
-        "mode": "REPLACE_QUEUED_GRANTS",
-        "expectedGrantRevision": 0,
-        "expectedAttemptToken": request["attemptToken"],
-        "nextAttemptToken": request["attemptToken"],
-        "expectedInputHash": request["expectedInputHash"],
-        "versionSetHash": request["targetVersionSet"]["versionSetHash"],
-        "deletionGeneration": request["deletionGeneration"],
-        "expectedRetryCutoffAt": jobs.get(job_id)["retryCutoffAt"],
-        "ledgerRevisionContent": request["ledgerRevisionContent"],
-        "reconciliationManifest": request["reconciliationManifest"],
-    }
+    update = _grant_update(jobs, request, job_id)
     with pytest.raises(AnalyticsJobConflict, match="RUN_DELETED"):
         jobs.update_grants(job_id, update, hash_idempotency_key(str(uuid4())))
     with connect(URL) as connection:
@@ -199,6 +211,78 @@ def test_pending_deletion_blocks_claim_grant_refresh_and_retry():
             "SELECT grants_encrypted IS NULL FROM trading_analytics_jobs WHERE job_id=%s",
             (job_id,),
         ).fetchone()[0]
+
+
+def test_cancelled_only_job_keeps_the_cancellation_answer_for_grant_updates():
+    # Cancellation sets cancellation_requested too; without a tombstone this is not RUN_DELETED.
+    jobs, _, request, _ = _fixture()
+    accepted, _ = _create(jobs, request)
+    job_id = str(accepted["jobId"])
+    update = _grant_update(jobs, request, job_id)
+    jobs.cancel(job_id, hash_idempotency_key(str(uuid4())))
+    with connect(URL) as connection:
+        flag, status = connection.execute(
+            "SELECT cancellation_requested,status FROM trading_analytics_jobs WHERE job_id=%s",
+            (job_id,),
+        ).fetchone()
+    assert flag is True and status == "CANCELLED"
+    assert _count("trading_analytics_deletions") == 0
+    with pytest.raises(AnalyticsJobConflict) as error:
+        jobs.update_grants(job_id, update, hash_idempotency_key(str(uuid4())))
+    assert str(error.value) == "STALE_GRANT_UPDATE"
+    assert _grants_cleared(job_id)
+
+
+def test_cancelled_then_deleted_run_answers_run_deleted_and_is_removed():
+    jobs, deletion, request, command = _fixture()
+    accepted, _ = _create(jobs, request)
+    job_id = str(accepted["jobId"])
+    update = _grant_update(jobs, request, job_id)
+    claim = jobs.claim_next("worker")
+    assert claim is not None
+    jobs.cancel(job_id, hash_idempotency_key(str(uuid4())))
+    assert deletion.purge(command).verified_at is None  # the cancelled worker is still live
+    with pytest.raises(AnalyticsJobConflict) as error:
+        jobs.update_grants(job_id, update, hash_idempotency_key(str(uuid4())))
+    assert str(error.value) == "RUN_DELETED"
+    jobs.release_execution(claim)
+    assert deletion.purge(command).verified_at is not None
+    _no_resources_left()
+    with pytest.raises(AnalyticsJobUnavailable, match="JOB_NOT_FOUND"):
+        jobs.update_grants(job_id, update, hash_idempotency_key(str(uuid4())))
+
+
+@pytest.mark.parametrize("iteration", range(8))
+def test_grant_update_and_deletion_are_serialized(iteration):
+    jobs, deletion, request, command = _fixture()
+    accepted, _ = _create(jobs, request)
+    job_id = str(accepted["jobId"])
+    update = _grant_update(jobs, request, job_id)
+    barrier = Barrier(2)
+
+    def refresh():
+        barrier.wait(timeout=10)
+        try:
+            return jobs.update_grants(job_id, update, hash_idempotency_key(str(uuid4())))
+        except AnalyticsJobConflict as error:
+            return str(error)
+        except AnalyticsJobUnavailable as error:
+            return str(error)
+
+    def purge():
+        barrier.wait(timeout=10)
+        return deletion.purge(command)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        refreshed = pool.submit(refresh)
+        removed = pool.submit(purge)
+        outcome = refreshed.result(timeout=30)
+        result = removed.result(timeout=30)
+    # Update first: a receipt, then deletion removes the refreshed job. Deletion first: the
+    # tombstone answers RUN_DELETED, or the job is already gone (404). Never a surviving job.
+    assert isinstance(outcome, dict) or outcome in {"RUN_DELETED", "JOB_NOT_FOUND"}
+    assert result.verified_at is not None
+    _no_resources_left()
 
 
 def test_live_worker_is_not_absent_even_when_lease_and_cancellation_are_visible():

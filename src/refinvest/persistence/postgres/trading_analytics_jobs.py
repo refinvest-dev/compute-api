@@ -213,8 +213,16 @@ class PostgresAnalyticsJobRepository:
             row = cursor.fetchone()
             if row is None:
                 raise AnalyticsJobUnavailable("JOB_NOT_FOUND")
-            if row["cancellation_requested"]:
-                # Deletion pending: new grants would recreate input access for a fenced Run.
+            # The deletion tombstone, not cancellation_requested, identifies a deleted Run: the
+            # cancellation operation sets that flag too and keeps its own STALE_GRANT_UPDATE answer
+            # through the status check below. Deletion holds this job row lock until it commits
+            # the tombstone, so this read is ordered with it without taking the Run lock (which
+            # would invert create's Run -> idempotency key order).
+            cursor.execute(
+                "SELECT 1 FROM trading_analytics_deletions WHERE core_analysis_run_id=%s",
+                (row["core_analysis_run_id"],),
+            )
+            if cursor.fetchone() is not None:
                 raise AnalyticsJobConflict("RUN_DELETED")
             cutoff = datetime.fromisoformat(
                 str(update["expectedRetryCutoffAt"]).replace("Z", "+00:00")
