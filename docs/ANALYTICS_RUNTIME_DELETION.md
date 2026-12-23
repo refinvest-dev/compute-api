@@ -2,12 +2,11 @@
 
 Implements `PUT /trading-review/analytics-runs/{coreAnalysisRunId}/deletion` (`deleteTradingAnalyticsRuntime`),
 the ADR-105 C2 / option O1 capability. The contract is
-[Context 72b53f2](https://github.com/refinvest-dev/context/commit/72b53f2067de8b11fe9152a4e5c9890852412dc2)
-(`docs/TRADING_RUNTIME_DELETION.md` Analytics section, `TradingAnalyticsRuntimeDeletion*` schemas). That commit was
-pushed after Context PR #119 merged and is not on Context `main` yet, so the checked-in OpenAPI snapshot does not
-contain the operation. The code follows the commit; the snapshot fit test
-(`tests/test_analytics_deletion.py::test_operation_and_schemas_match_the_synced_contract`) is skipped until a
-Context sync brings the operation in. Go calling this operation and activating Analysis admission are follow-up work.
+[Context 72b53f2](https://github.com/refinvest-dev/context/commit/72b53f2067de8b11fe9152a4e5c9890852412dc2),
+merged to Context `main` in PR #120 and carried by the OpenAPI snapshot since Context `a07559af7b7e`
+(`docs/TRADING_RUNTIME_DELETION.md` Analytics section, `TradingAnalyticsRuntimeDeletion*` schemas). The error codes
+`DELETION_IDENTITY_CONFLICT` and `RUN_DELETED` (both `409`) are not named in that contract. Go calling this operation and
+activating Analysis admission are follow-up work.
 
 The shape and the evidence rules deliberately mirror the Normalization operation
 ([runtime deletion](TRADING_REVIEW_JOB_RUNTIME.md#fenced-runtime-deletion)); only the identity differs.
@@ -50,7 +49,11 @@ status. The flag is part of every worker predicate, so:
 - `heartbeat`, `fail_attempt` and `publish_completed` match no row, so the running worker learns of the loss at its next
   heartbeat and a late result is discarded without storing a payload (`publish_completed` re-checks the predicate under
   the job row lock immediately before inserting);
-- `update_grants` is rejected `409 RUN_DELETED`, so no input access is recreated;
+- `update_grants` on a Run with a deletion tombstone is rejected `409 RUN_DELETED`, so no input access is recreated. The tombstone,
+  not `cancellation_requested`, decides this: the existing cancellation operation sets that flag too, and a cancelled-only job keeps
+  its earlier answer, `409 STALE_GRANT_UPDATE` (the job is no longer `PENDING`). The tombstone is read after the job row lock, which
+  deletion also holds until it commits, so an update and a deletion are ordered without taking the Run lock (that would invert
+  create's Run → idempotency-key order);
 - an acknowledgement after the rows are gone finds no job (`404`) and recreates nothing.
 
 ## Worker termination evidence
@@ -104,7 +107,7 @@ production yet, so no such job is expected.
 ## Verification
 
 - `tests/test_analytics_deletion.py`: transport, 400/401/409/422/503, identity echo, worker release and release retry,
-  and the snapshot fit test (skipped until synced).
+  and the snapshot fit test.
 - `tests/integration/test_postgres_analytics_deletion.py` (PostgreSQL, dedicated `refinvest_integration` database):
   unknown create, create↔deletion races, claim↔deletion races, late result, restart evidence, live child process,
   stalled generation, unverifiable and legacy evidence, receipt expiry, cleanup. Apply migrations `0001`–`0019` first.
