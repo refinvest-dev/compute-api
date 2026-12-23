@@ -277,6 +277,44 @@ paths:
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   # ============ Trading Review analytics ============
+  /trading-review/analytics-runs/{coreAnalysisRunId}/deletion:
+    put:
+      operationId: deleteTradingAnalyticsRuntime
+      tags: [trading-review-jobs]
+      summary: Core AnalysisRun의 영구 생성 차단과 실제 runtime 삭제 확인
+      description: |
+        ADR-105의 Analytics 삭제 확인 capability다. 정규화의 deleteTradingNormalizationRuntime과 같은
+        형태이며 같은 Run의 create와 직렬화하여 payload-free tombstone을 먼저 저장하므로 job ID를 받지
+        못한 경우와 늦은 create/replay(어떤 Idempotency-Key든)도 job·grant·attempt를 만들지 못한다.
+        tombstone 이후의 claim, grant 갱신, 결과 발행, ACK는 데이터를 다시 만들지 않는다.
+        반복 PUT은 멱등적으로 미완료 작업만 진행한다. 200은 접수 성공이며 state=ABSENT일 때만 실행 중이던
+        worker의 종료, job/idempotency/grant/attempt/terminal payload/runtime 사본의 제거가 확인됐다.
+        취소 접수, CANCELLED, lease/TTL 만료 또는 job 조회 404만으로 ABSENT를 만들지 않는다.
+        Analytics job의 deletionGeneration은 Run 실행 fence라 입력 generation은 요청에 없다.
+        ledgerRevisionId가 다르거나 같은 deletionRequestId의 generation을 바꾸면 409이며 변경하지 않는다.
+        동일 Run의 tombstone은 마지막 확인 후 최소 P180D 유지하며 restore 전에 replay한다.
+      parameters:
+        - name: coreAnalysisRunId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TradingAnalyticsRuntimeDeletionRequest' }
+      responses:
+        '200':
+          description: 삭제 접수 또는 실제 부재 확인 결과. PENDING은 오류가 아니다.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TradingAnalyticsRuntimeDeletionResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /trading-review/analytics-jobs:
     post:
       operationId: createTradingAnalyticsJob
@@ -641,6 +679,38 @@ components:
         coreNormalizationRunId: { type: string, minLength: 1, maxLength: 128 }
         coreImportSessionId: { type: string, minLength: 1, maxLength: 128 }
         sourceDeletionGeneration: { type: integer, minimum: 0 }
+        deletionRequestId: { type: string, minLength: 1, maxLength: 128 }
+        deletionGeneration: { type: integer, minimum: 1 }
+        state: { type: string, enum: [PENDING, ABSENT] }
+        verifiedAbsentAt: { type: [string, 'null'], format: date-time }
+        retryAfterSeconds: { type: [integer, 'null'], minimum: 1, maximum: 60 }
+      allOf:
+        - if:
+            properties: { state: { const: ABSENT } }
+          then:
+            properties:
+              verifiedAbsentAt: { type: string, format: date-time }
+              retryAfterSeconds: { type: 'null' }
+          else:
+            properties:
+              verifiedAbsentAt: { type: 'null' }
+              retryAfterSeconds: { type: integer, minimum: 1, maximum: 60 }
+
+    TradingAnalyticsRuntimeDeletionRequest:
+      type: object
+      additionalProperties: false
+      required: [ledgerRevisionId, deletionRequestId, deletionGeneration]
+      properties:
+        ledgerRevisionId: { type: string, minLength: 1, maxLength: 128 }
+        deletionRequestId: { type: string, minLength: 1, maxLength: 128 }
+        deletionGeneration: { type: integer, minimum: 1 }
+    TradingAnalyticsRuntimeDeletionResponse:
+      type: object
+      additionalProperties: false
+      required: [coreAnalysisRunId, ledgerRevisionId, deletionRequestId, deletionGeneration, state, verifiedAbsentAt, retryAfterSeconds]
+      properties:
+        coreAnalysisRunId: { type: string, minLength: 1, maxLength: 128 }
+        ledgerRevisionId: { type: string, minLength: 1, maxLength: 128 }
         deletionRequestId: { type: string, minLength: 1, maxLength: 128 }
         deletionGeneration: { type: integer, minimum: 1 }
         state: { type: string, enum: [PENDING, ABSENT] }
@@ -1440,7 +1510,13 @@ components:
         resultHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V1] }
         retryPolicyVersion: { type: string, enum: [ANALYTICS_RETRY_V1] }
         resultDeliveryPolicy: { $ref: '#/components/schemas/AnalyticsResultDeliveryPolicy' }
-        deletionGeneration: { type: integer, format: int64, minimum: 0 }
+        deletionGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+          description: |
+            Analysis Run의 실행 fence다(ADR-105 C1). Core는 접수한 Run에 0을 보내고 삭제로 막힌 Run의 stale 판정에서 current 값을
+            1로 ACK한다. Session·Book·Account의 삭제 generation이 아니다. Compute는 값을 저장·echo할 뿐 현재 값과 비교하지 않는다.
         attemptToken: { type: string }
 
     AnalyticsResultDeliveryPolicy:
