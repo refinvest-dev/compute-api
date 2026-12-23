@@ -219,3 +219,41 @@ def test_composition_injects_adapter_and_only_worker_settings(monkeypatch):
         "trading_analytics_implementation_digest",
         "trading_analytics_max_input_bytes",
     }
+
+
+def test_worker_releases_its_execution_guard_after_the_attempt():
+    repo = MemoryAnalyticsRepository(_request())
+    assert _host(repo, _download).run_once()
+    assert repo.released == [(repo.job_id, 1)]
+
+
+def test_worker_releases_after_a_failed_attempt_and_never_without_a_claim():
+    repo = MemoryAnalyticsRepository(_request())
+
+    def boom(*_):
+        raise RuntimeError("synthetic transport failure")
+
+    host = _host(repo, boom)
+    assert host.run_once()
+    assert repo.failure == ("TEMPORARY_DEPENDENCY_FAILURE", True)
+    assert repo.released == [(repo.job_id, 1)]
+    assert not host.run_once()
+    assert repo.released == [(repo.job_id, 1)]
+
+
+def test_failed_release_is_retried_before_the_next_claim():
+    class FlakyRelease(MemoryAnalyticsRepository):
+        attempts = 0
+
+        def release_execution(self, claim):
+            FlakyRelease.attempts += 1
+            if FlakyRelease.attempts == 1:
+                raise RuntimeError("database unavailable")
+            super().release_execution(claim)
+
+    repo = FlakyRelease(_request())
+    host = _host(repo)
+    assert host.run_once()
+    assert repo.released == []
+    assert not host.run_once()
+    assert repo.released == [(repo.job_id, 1)]

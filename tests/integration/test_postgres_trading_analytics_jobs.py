@@ -137,6 +137,7 @@ def test_terminal_descriptor_payload_ack_and_cleanup() -> None:
     body = json.dumps(payload, separators=(",", ":")).encode()
     assert repo.publish_completed(claim, payload, body)
     assert not repo.publish_completed(claim, payload, body)
+    repo.release_execution(claim)  # as the worker host does once the attempt frame is discarded
     completed = repo.get(job_id)
     assert completed is not None and completed["status"] == "COMPLETED"
     _validate("TradingAnalyticsJobStatusResponse", completed)
