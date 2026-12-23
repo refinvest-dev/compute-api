@@ -48,6 +48,7 @@ digest → envelope → bounded JSON → 조건부 publication 순서를 보존�
 - Claim lease 60초, heartbeat 간격 20초·갱신 lease 60초, finally의 heartbeat join 1초를 유지한다.
 - 시작 전 shutdown이면 claim하지 않는다. 다운로드·계산 후와 publication 직전 stop을 확인한다.
 - Lease 상실·heartbeat 예외·shutdown 이후 성공/실패 terminal write를 억제한다.
+- claim은 같은 transaction에서 실행 guard를 남기고, 시도가 반환돼 입력·결과 메모리가 버려진 뒤에만 `release_execution`으로 닫는다. 실패한 release는 다음 claim 전에 재시도한다. 근거와 삭제 계약은 [Analytics runtime deletion](ANALYTICS_RUNTIME_DELETION.md)이다.
 - Input failure의 retryable, contract failure의 non-retryable, Engine ValueError 분류,
   일반 예외의 TEMPORARY_DEPENDENCY_FAILURE와 publication conflict 처리를 유지한다.
 - 요청과 repository 중 작은 payload 상한을 사용하며 UTF-8 byte 수로 측정한다.
