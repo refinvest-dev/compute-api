@@ -138,11 +138,7 @@ def test_deletion_command_rejects_invalid_identity():
         DeleteAnalyticsRuntime("r" * 129, "revision", "request", 1)
 
 
-@pytest.mark.skipif(
-    "/trading-review/analytics-runs/{coreAnalysisRunId}/deletion" not in CONTRACT["paths"],
-    reason="Context snapshot has not synced the ADR-105 C2 operation yet.",
-)
-def test_operation_and_schemas_match_the_synced_contract():
+def test_operation_and_schemas_match_the_contract_snapshot():
     path = "/trading-review/analytics-runs/{coreAnalysisRunId}/deletion"
     expected = CONTRACT["paths"][path]["put"]
     generated = app.openapi()["paths"][path]["put"]
