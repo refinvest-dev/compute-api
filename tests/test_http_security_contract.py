@@ -23,10 +23,13 @@ OPERATIONS = [
     if method in {"get", "post", "put", "patch", "delete"}
     and operation.get("security", CONTRACT["security"]) == [{"InternalApiKey": []}]
 ]
+# Implemented before the Context snapshot carries them (ADR-105 C2, Context 72b53f2 is not on main).
+# The snapshot is only ever replaced by a Context sync; remove an entry once the sync includes it.
+AHEAD_OF_SNAPSHOT = {("PUT", "/trading-review/analytics-runs/{coreAnalysisRunId}/deletion")}
 TRACE_ID = "00000000-0000-4000-8000-000000000001"
 
 
-@pytest.mark.parametrize(("method", "path"), OPERATIONS)
+@pytest.mark.parametrize(("method", "path"), [*OPERATIONS, *sorted(AHEAD_OF_SNAPSHOT)])
 @pytest.mark.parametrize(
     ("configured", "supplied", "status"),
     [("expected-key", None, 401), ("expected-key", "wrong-key", 401), (None, "any-key", 503)],
@@ -76,7 +79,10 @@ def test_every_runtime_contract_operation_is_represented() -> None:
         if method in {"get", "post", "put", "patch", "delete"}
     }
     # Placeholder names (run_id vs runId) do not change the HTTP resource path.
-    expected = {(method, re.sub(r"\{[^}]+\}", "{}", path)) for method, path in OPERATIONS}
+    expected = {
+        (method, re.sub(r"\{[^}]+\}", "{}", path))
+        for method, path in (*OPERATIONS, *AHEAD_OF_SNAPSHOT)
+    }
     assert actual == expected
 
 

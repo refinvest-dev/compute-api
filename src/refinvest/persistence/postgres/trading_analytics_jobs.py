@@ -26,6 +26,11 @@ from refinvest.persistence.postgres.analytics_documents import (
     stable_request,
     status_row,
 )
+from refinvest.persistence.postgres.analytics_executions import (
+    analytics_run_lock,
+    bind_current_process,
+    release_gone_executions,
+)
 from refinvest.persistence.postgres.analytics_payloads import (
     create_payload_cipher,
     decrypt_payload,
@@ -62,6 +67,14 @@ class PostgresAnalyticsJobRepository:
     ) -> tuple[dict[str, object], bool]:
         job_id = str(uuid4())
         with self._connection() as connection, connection.cursor() as cursor:
+            # Run fence first: a committed tombstone rejects every later create and replay.
+            analytics_run_lock(cursor, cast(str, request["coreAnalysisRunId"]))
+            cursor.execute(
+                "SELECT 1 FROM trading_analytics_deletions WHERE core_analysis_run_id=%s",
+                (request["coreAnalysisRunId"],),
+            )
+            if cursor.fetchone() is not None:
+                raise AnalyticsJobConflict("RUN_DELETED")
             cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (key_hash,))
             cursor.execute(
                 "SELECT request_fingerprint, job_id FROM trading_analytics_idempotency "
@@ -200,6 +213,9 @@ class PostgresAnalyticsJobRepository:
             row = cursor.fetchone()
             if row is None:
                 raise AnalyticsJobUnavailable("JOB_NOT_FOUND")
+            if row["cancellation_requested"]:
+                # Deletion pending: new grants would recreate input access for a fenced Run.
+                raise AnalyticsJobConflict("RUN_DELETED")
             cutoff = datetime.fromisoformat(
                 str(update["expectedRetryCutoffAt"]).replace("Z", "+00:00")
             )
@@ -337,9 +353,10 @@ class PostgresAnalyticsJobRepository:
             cursor.execute(
                 """
                 SELECT * FROM trading_analytics_jobs
-                WHERE (status='PENDING' AND retry_available=false
-                    AND grants_expire_at>CURRENT_TIMESTAMP)
-                   OR (status='RUNNING' AND lease_expires_at<CURRENT_TIMESTAMP)
+                WHERE cancellation_requested=false
+                  AND ((status='PENDING' AND retry_available=false
+                        AND grants_expire_at>CURRENT_TIMESTAMP)
+                    OR (status='RUNNING' AND lease_expires_at<CURRENT_TIMESTAMP))
                 ORDER BY created_at,job_id FOR UPDATE SKIP LOCKED LIMIT 1
                 """
             )
@@ -366,6 +383,7 @@ class PostgresAnalyticsJobRepository:
                 """,
                 (generation, worker_id, lease.total_seconds(), job_id, row["attempt_number"]),
             )
+            bind_current_process(cursor, job_id, generation, worker_id)
             grants = cast(
                 dict[str, object],
                 json.loads(decrypt_payload(self.cipher, job_id, row["grants_encrypted"])),
@@ -383,6 +401,15 @@ class PostgresAnalyticsJobRepository:
                 "createdAt": row["created_at"],
                 "retryCutoffAt": row["retry_cutoff_at"],
             }
+
+    def release_execution(self, claim: dict[str, object]) -> None:
+        """Declare that this claim no longer holds inputs, metrics or a result in memory."""
+        with self._connection() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE trading_analytics_executions SET released_at=CURRENT_TIMESTAMP "
+                "WHERE job_id=%s AND lease_generation=%s AND released_at IS NULL",
+                (claim["jobId"], claim["leaseGeneration"]),
+            )
 
     @staticmethod
     def _claim_where() -> str:
@@ -689,10 +716,24 @@ class PostgresAnalyticsJobRepository:
             purged = cursor.rowcount
             cursor.execute(
                 """
+                SELECT job_id FROM trading_analytics_jobs j
+                WHERE terminal_at IS NOT NULL
+                  AND terminal_at + INTERVAL '24 hours'<=CURRENT_TIMESTAMP
+                  AND EXISTS (SELECT 1 FROM trading_analytics_executions e
+                      WHERE e.job_id=j.job_id AND e.released_at IS NULL)
+                ORDER BY terminal_at LIMIT %s FOR UPDATE SKIP LOCKED
+                """,
+                (batch_size,),
+            )
+            release_gone_executions(cursor, [str(row["job_id"]) for row in cursor.fetchall()])
+            cursor.execute(
+                """
                 DELETE FROM trading_analytics_jobs WHERE job_id IN (
-                    SELECT job_id FROM trading_analytics_jobs
+                    SELECT job_id FROM trading_analytics_jobs j
                     WHERE terminal_at IS NOT NULL
                       AND terminal_at + INTERVAL '24 hours'<=CURRENT_TIMESTAMP
+                      AND NOT EXISTS (SELECT 1 FROM trading_analytics_executions e
+                          WHERE e.job_id=j.job_id AND e.released_at IS NULL)
                     ORDER BY terminal_at LIMIT %s FOR UPDATE SKIP LOCKED
                 )
                 """,

@@ -13,6 +13,9 @@ from refinvest.api.routes.assets import router as assets_router
 from refinvest.api.routes.backtests import router as backtests_router
 from refinvest.api.routes.health import router as health_router
 from refinvest.api.routes.series import router as series_router
+from refinvest.api.routes.trading_analytics_deletion import (
+    router as analytics_deletion_router,
+)
 from refinvest.api.routes.trading_analytics_jobs import router as trading_analytics_jobs_router
 from refinvest.api.routes.trading_normalization_deletion import (
     router as normalization_deletion_router,
@@ -47,6 +50,7 @@ def create_app() -> FastAPI:
     application.include_router(trading_review_jobs_router)
     application.include_router(normalization_deletion_router)
     application.include_router(trading_analytics_jobs_router)
+    application.include_router(analytics_deletion_router)
     application.add_exception_handler(
         RequestValidationError, exception_handlers.request_validation_error_handler
     )

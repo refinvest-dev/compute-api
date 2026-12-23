@@ -237,6 +237,10 @@ class MemoryAnalyticsRepository:
         self.body: bytes | None = None
         self.descriptor: dict[str, Any] | None = None
         self.acked = False
+        self.released: list[tuple[str, int]] = []
+
+    def release_execution(self, claim: dict[str, Any]) -> None:
+        self.released.append((claim["jobId"], claim["leaseGeneration"]))
 
     def create(
         self, request: dict[str, Any], key: str, fingerprint: str

@@ -55,13 +55,47 @@ class TradingAnalyticsWorkerHost:
         self.settings = settings
         self.worker_id = worker_id
         self.download_inputs = download_inputs
+        self._unreleased: list[dict[str, object]] = []
+
+    def _release_pending(self) -> None:
+        for identity in list(self._unreleased):
+            self.repository.release_execution(identity)
+            self._unreleased.remove(identity)
 
     def run_once(self, shutdown: Event | None = None) -> bool:
+        """Claim and execute one attempt, then release its execution guard.
+
+        The guard is the deletion contract's evidence that this worker stopped using the Run: it is
+        released only after the attempt frame, with its inputs and results, has been discarded.
+        A BaseException propagating out leaves it open; the dying process then proves absence.
+        """
+        try:
+            self._release_pending()
+        except Exception:
+            _LOG.warning("trading_analytics_execution_release_retry_failed")
         if shutdown is not None and shutdown.is_set():
             return False
         claim = self.repository.claim_next(self.worker_id, timedelta(seconds=60))
         if claim is None:
             return False
+        identity: dict[str, object] = {
+            "jobId": claim["jobId"],
+            "leaseGeneration": claim["leaseGeneration"],
+        }
+        try:
+            self._execute(claim, shutdown)
+        except Exception:
+            # A live traceback keeps the attempt frame alive; leave this handler before releasing.
+            _LOG.warning("trading_analytics_attempt_aborted job_id=%s", identity["jobId"])
+        del claim
+        self._unreleased.append(identity)
+        try:
+            self._release_pending()
+        except Exception:
+            _LOG.warning("trading_analytics_execution_release_failed")
+        return True
+
+    def _execute(self, claim: dict[str, object], shutdown: Event | None) -> None:
         job_id = cast(str, claim["jobId"])
         finished = Event()
         lost = Event()
@@ -96,7 +130,7 @@ class TradingAnalyticsWorkerHost:
                 self.settings.trading_analytics_max_input_bytes,
             )
             if should_stop():
-                return True
+                return
             try:
                 episodes, records, instruments, config = adapt_inputs(request, ledger, manifest)
             except AnalyticsInputFailure:
@@ -110,7 +144,7 @@ class TradingAnalyticsWorkerHost:
                 analysis_config=config,
             )
             if should_stop():
-                return True
+                return
             try:
                 sections = build_sections(metrics, ledger, manifest)
             except AnalyticsContractError:
@@ -152,7 +186,6 @@ class TradingAnalyticsWorkerHost:
         finally:
             finished.set()
             thread.join(timeout=1)
-        return True
 
     def run_forever(self, shutdown: Event, poll_interval: timedelta) -> None:
         while not shutdown.is_set():
