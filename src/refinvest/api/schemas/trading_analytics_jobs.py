@@ -169,10 +169,10 @@ class CreateAnalyticsJobTransport(AnalyticsTransport):
     input_hash_specification_version: Literal["TRADING_ANALYTICS_INPUT_HASH_V1"] = Field(
         alias="inputHashSpecificationVersion"
     )
-    result_schema_version: Literal["TRADING_ANALYTICS_RESULT_SCHEMA_V1"] = Field(
+    result_schema_version: Literal["TRADING_ANALYTICS_RESULT_SCHEMA_V2"] = Field(
         alias="resultSchemaVersion"
     )
-    result_hash_specification_version: Literal["TRADING_ANALYTICS_RESULT_HASH_V1"] = Field(
+    result_hash_specification_version: Literal["TRADING_ANALYTICS_RESULT_HASH_V2"] = Field(
         alias="resultHashSpecificationVersion"
     )
     retry_policy_version: Literal["ANALYTICS_RETRY_V1"] = Field(alias="retryPolicyVersion")

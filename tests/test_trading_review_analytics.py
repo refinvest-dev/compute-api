@@ -212,7 +212,7 @@ def run(
     [
         (1, "10:29:59", "A", AllocationAction.OPEN, True, "SELECTED_EARLIEST"),
         (2, "10:30", "A", AllocationAction.OPEN, True, "SELECTED_EARLIEST"),
-        (3, "10:30:00.000001", "A", AllocationAction.OPEN, False, "AFTER_WINDOW"),
+        (3, "10:30:00.000001", "A", AllocationAction.OPEN, False, None),
         (4, "10:00", "A", AllocationAction.OPEN, False, "SAME_TIMESTAMP"),
         (5, "10:00", "A", AllocationAction.REVERSAL_OPEN, False, "REVERSAL_SEPARATE"),
         (6, "10:10", "A", AllocationAction.OPEN, True, "SELECTED_EARLIEST"),
@@ -240,7 +240,13 @@ def test_reentry_boundary_scenarios_1_to_7(
     assert metric.values.eligible_loss_count == 1
     assert metric.values.loss_with_entry_count == int(expected_entry)
     assert rational(metric.values.entry_within_window_rate) == int(expected_entry)
-    assert metric.relations[0].candidates[0].role == role
+    if role is None:
+        assert metric.relations[0].candidates == ()
+        assert (entry[0].episode_id, "SELECTION_BOUNDARY", ("ENTRY_AFTER_WINDOW",)) in [
+            (item.episode_id, item.role, item.reasons) for item in metric.excluded_membership
+        ]
+    else:
+        assert metric.relations[0].candidates[0].role == role
     assert metric.relations[0].related_entry_ids == (
         (entry[0].episode_id,) if expected_entry else ()
     )

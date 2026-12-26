@@ -1,4 +1,4 @@
-"""Analytics V1 section definitions and independent public-result digests."""
+"""Analytics result V2 section definitions and independent public-result digests."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Analytics V1 RFC 8785 identity and strict JSON primitives."""
+"""Analytics RFC 8785 identity and strict JSON primitives."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from typing import cast
 
 MAX_SAFE_INTEGER = 9_007_199_254_740_991
 INPUT_HASH_SPEC = "TRADING_ANALYTICS_INPUT_HASH_V1"
-RESULT_HASH_SPEC = "TRADING_ANALYTICS_RESULT_HASH_V1"
-RESULT_SCHEMA = "TRADING_ANALYTICS_RESULT_SCHEMA_V1"
+RESULT_HASH_SPEC = "TRADING_ANALYTICS_RESULT_HASH_V2"
+RESULT_SCHEMA = "TRADING_ANALYTICS_RESULT_SCHEMA_V2"
 
 
 class AnalyticsContractError(ValueError):

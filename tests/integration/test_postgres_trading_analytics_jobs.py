@@ -23,7 +23,7 @@ from refinvest.contracts.analytics.identity import create_fingerprint
 from refinvest.persistence.postgres.trading_analytics_jobs import PostgresAnalyticsJobRepository
 from refinvest.persistence.postgres.trading_review_jobs import PostgresTradingReviewJobRepository
 from tests.integration.test_postgres_trading_review_jobs import _job as _normalization_job
-from tests.test_trading_analytics_runtime import FIXTURE, _request, _validate
+from tests.test_trading_analytics_runtime import RESULT_FIXTURE, _request, _validate
 
 DATABASE_URL = getenv("REFINVEST_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(DATABASE_URL is None, reason="Isolated PostgreSQL test URL absent.")
@@ -119,7 +119,7 @@ def test_terminal_descriptor_payload_ack_and_cleanup() -> None:
     claim = repo.claim_next("result-worker")
     assert claim is not None and claim["jobId"] == job_id
     now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-    vector = json.loads(FIXTURE.with_name("result-integrity-v1.json").read_text())
+    vector = json.loads(RESULT_FIXTURE.read_text(encoding="utf-8"))
     payload = {
         "createdAt": now,
         "terminalAt": now,
@@ -365,7 +365,7 @@ def test_http_application_worker_and_shared_delivery_use_real_store(monkeypatch,
 def _publication(claim):
     request = claim["request"]
     now = datetime.now(UTC).isoformat()
-    vector = json.loads(FIXTURE.with_name("result-integrity-v1.json").read_text())
+    vector = json.loads(RESULT_FIXTURE.read_text(encoding="utf-8"))
     payload = {
         "createdAt": now,
         "terminalAt": now,

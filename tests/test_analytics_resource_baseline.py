@@ -55,7 +55,8 @@ def test_workloads_are_valid_deterministic_and_have_expected_relations(
         first, second = (measure(tmp_path, 10_000_000) for _ in range(2))
     assert first["body_sha256"] == second["body_sha256"]
     assert first["status"] == "COMPLETED"
-    assert first["candidate_count"] == 64  # 15 + 13 + ... + 1, including AFTER_WINDOW
+    # 15 + 13 + ... + 1 inside the window; entries after the window are not candidates.
+    assert first["candidate_count"] == (64 if spacing == 2 else 0)
     statuses = first["metric_statuses"]
     assert statuses["ENTRY_WITHIN_WINDOW_AFTER_LOSS"] == "AVAILABLE"
     assert statuses["WIN_LOSS_HOLDING_DURATION_DIFFERENCE"] == "AVAILABLE"

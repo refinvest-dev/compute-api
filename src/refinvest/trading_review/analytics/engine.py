@@ -394,7 +394,7 @@ def _build_reentry(
                 candidate_roles.append((entry, "SAME_TIMESTAMP"))
                 audited[entry.episode_id].add("ENTRY_AT_SAME_TIMESTAMP")
             elif instant > cutoff:
-                candidate_roles.append((entry, "AFTER_WINDOW"))
+                # Not a candidate of this loss: only audited boundary evidence (ADR-107).
                 audited[entry.episode_id].add("ENTRY_AFTER_WINDOW")
             elif instant > utc(loss.closed_at):
                 time_reasons = _time_reasons(entry)

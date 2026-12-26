@@ -35,7 +35,7 @@ Runtime 정책·의존성이나 잠금파일을 바꾸지 않는다. 실제 측�
 확인하고, 종료 전 raw report/log를 별도 로컬 증적 폴더로 복사한다.
 
 - `--spacing-seconds 2`: 한 instrument의 중첩 없는 빠른 거래, 30분 window 내 후보·baseline.
-- `--spacing-seconds 3600`: window 밖 후보. 현재 엔진은 `AFTER_WINDOW`도 결과에 포함한다.
+- `--spacing-seconds 3600`: window 밖 진입. 결과 V2에서는 후보가 아니며 `ENTRY_AFTER_WINDOW` 근거로만 남는다.
 - `--evidence-per-record 8`: canonical record당 서로 다른 합성 source 참조 8개.
 - 기본 출력 cap 64MiB, watchdog 60초, 반복 3회는 **측정 도구의 보호값**이며 운영 권장값이 아니다.
   Watchdog는 Windows의 `taskkill /T` 또는 POSIX의 전용 process group으로 이 도구가 생성한

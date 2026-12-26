@@ -183,8 +183,8 @@ def synthetic_inputs(
         "capabilitySnapshot": capabilities,
         "expectedInputHash": analysis_input_hash(identity),
         "inputHashSpecificationVersion": "TRADING_ANALYTICS_INPUT_HASH_V1",
-        "resultSchemaVersion": "TRADING_ANALYTICS_RESULT_SCHEMA_V1",
-        "resultHashSpecificationVersion": "TRADING_ANALYTICS_RESULT_HASH_V1",
+        "resultSchemaVersion": "TRADING_ANALYTICS_RESULT_SCHEMA_V2",
+        "resultHashSpecificationVersion": "TRADING_ANALYTICS_RESULT_HASH_V2",
         "retryPolicyVersion": "ANALYTICS_RETRY_V1",
         "resultDeliveryPolicy": {
             "policyVersion": "ANALYTICS_RESULT_DELIVERY_V1",

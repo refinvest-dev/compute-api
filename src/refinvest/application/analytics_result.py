@@ -1,4 +1,4 @@
-"""Typed Analytics V1 projection of pure Engine results to public sections."""
+"""Typed Analytics result V2 projection of pure Engine results to public sections."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from refinvest.contracts.analytics.identity import AnalyticsContractError
 from refinvest.contracts.analytics.result_integrity import SECTION_FIELDS, SECTIONS
 from refinvest.trading_review.analytics.model import (
     Distribution,
+    ExposurePair,
     ExposureValues,
     HoldingValues,
     MetricResult,
@@ -61,7 +62,48 @@ def _distribution(value: Distribution | None) -> dict[str, object] | None:
     }
 
 
-def _values(value: ReentryValues | ExposureValues | HoldingValues) -> dict[str, object]:
+def _baseline_group_id(pair: ExposurePair, units: dict[str, dict[str, object]]) -> str:
+    entry = units[pair.entry_id]
+    return f"{entry['instrumentId']}:{entry['direction']}:{pair.currency}"
+
+
+def _baseline_groups(
+    pairs: tuple[ExposurePair, ...], units: dict[str, dict[str, object]]
+) -> list[dict[str, object]]:
+    """List the prior episodes of each instrument, direction and currency once (ADR-107).
+
+    A later loss only extends the baseline, so every pair names a prefix of its group's list.
+    """
+    longest: dict[str, ExposurePair] = {}
+    for pair in pairs:
+        if not pair.baseline_episode_ids:
+            continue
+        group_id = _baseline_group_id(pair, units)
+        known = longest.setdefault(group_id, pair)
+        if len(pair.baseline_episode_ids) > len(known.baseline_episode_ids):
+            longest[group_id] = pair
+    for pair in pairs:
+        ids = pair.baseline_episode_ids
+        if not ids:
+            continue
+        group = longest[_baseline_group_id(pair, units)].baseline_episode_ids
+        if group[: len(ids)] != ids:
+            raise AnalyticsContractError("RESULT_INTEGRITY_FAILURE")
+    return [
+        {
+            "baselineGroupId": group_id,
+            "instrumentId": units[pair.entry_id]["instrumentId"],
+            "direction": units[pair.entry_id]["direction"],
+            "currency": pair.currency,
+            "episodeIds": list(pair.baseline_episode_ids),
+        }
+        for group_id, pair in sorted(longest.items(), key=lambda item: item[0].encode("utf-16-be"))
+    ]
+
+
+def _values(
+    value: ReentryValues | ExposureValues | HoldingValues, units: dict[str, dict[str, object]]
+) -> dict[str, object]:
     if isinstance(value, ReentryValues):
         return {
             "eligibleLossCount": value.eligible_loss_count,
@@ -87,7 +129,10 @@ def _values(value: ReentryValues | ExposureValues | HoldingValues) -> dict[str, 
                 "percentageDelta": _rational(pair.percentage_delta),
                 "sameInstrument": pair.same_instrument,
                 "sameDirection": pair.same_direction,
-                "baselineEpisodeIds": _sort(list(pair.baseline_episode_ids)),
+                "baselineGroupId": _baseline_group_id(pair, units)
+                if pair.baseline_episode_ids
+                else None,
+                "baselineEpisodeCount": len(pair.baseline_episode_ids),
                 "baselineMedian": _rational(pair.baseline_median),
                 "baselineRatio": _rational(pair.baseline_ratio),
                 "baselineDelta": _rational(pair.baseline_delta),
@@ -112,6 +157,7 @@ def _values(value: ReentryValues | ExposureValues | HoldingValues) -> dict[str, 
                 {"currency": currency, "distribution": _distribution(distribution)}
                 for currency, distribution in sorted(value.absolute_delta_by_currency)
             ],
+            "baselineGroups": _baseline_groups(value.pairs, units),
             "pairs": pairs,
         }
     return {
@@ -276,7 +322,7 @@ def build_sections(
                 if result.definition_id in {REENTRY, EXPOSURE}
                 else [],
                 "membershipIds": metric_members[result.definition_id],
-                "values": _values(result.values),
+                "values": _values(result.values, units),
             }
         )
     reentry = next(result for result in results if result.definition_id == REENTRY)
