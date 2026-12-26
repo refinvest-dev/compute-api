@@ -7,6 +7,7 @@
 입력 바이트 cap만으로 계산량·출력 크기·프로세스 메모리를 제한할 수 없음을 확인했다.
 512 episode의 합산 입력 약 1.32MiB에서 후보 65,536개·출력 18.49MiB가 생겼고,
 read부터 암호화까지 24.35~39.21초, 관측 최대 working set 194.6MiB였다.
+2026-12-26부터 [결과 V2](ANALYTICS_RESULT_V2.md)를 만든다. 아래 후보 수와 결과 크기는 V1의 측정값이다.
 이 작은 로컬 profile로 T/G/S/P·메모리·동시성을 production 기본값으로 정하지 않는다.
 
 ## 1. 기준과 측정 방법
@@ -84,6 +85,7 @@ dense256보다 빨랐다는 관측을 Evidence 추가의 성능 개선이나 정
    Engine `_build_reentry`가 손실마다 entry를 순회하고 window 뒤 후보도 감사 근거로 남긴다.
    Spaced profile에도 16,384개가 생겼다. 단순히 30분 window 탐색으로 바꿔 AFTER_WINDOW
    후보를 버리는 최적화는 결과 계약을 바꾸므로 허용하지 않는다.
+   (이후 Context ADR-107이 계약을 바꿔 V2에서는 window 뒤 진입이 후보가 아니다.)
 2. **Projection도 중요한 비용이다.** `build_sections`는 관계·exposure observation을 구성하면서
    `_scalar_inputs` 결과를 반복해서 만들고 필터링한다. Dense512에서 관측된 projection
    중앙값은 Engine보다 컸다. 한 invocation 안에서 동일한 scalar 목록·unit별 index를 재사용하는

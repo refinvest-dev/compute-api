@@ -37,6 +37,7 @@ from refinvest.contracts.analytics.identity import (
     analysis_input_hash,
     canonical_bytes,
     create_fingerprint,
+    validate_create_identity,
 )
 from refinvest.contracts.analytics.result_integrity import finish_sections
 from refinvest.trading_review.analytics import calculate_behavior_metrics
@@ -44,6 +45,7 @@ from refinvest.trading_review.analytics import calculate_behavior_metrics
 FIXTURE = (
     Path(__file__).parent / "fixtures/trading_review/analytics_protocol/v1/input-identity-v1.json"
 )
+RESULT_FIXTURE = FIXTURE.parents[1] / "v2/result-integrity-v2.json"
 OPENAPI = yaml.safe_load((Path(__file__).parents[1] / "openapi/compute-api.yaml").read_text())
 
 
@@ -79,8 +81,8 @@ def _request() -> dict[str, Any]:
         "capabilitySnapshot": identity["capabilitySnapshot"],
         "expectedInputHash": vector["expectedInputHash"],
         "inputHashSpecificationVersion": "TRADING_ANALYTICS_INPUT_HASH_V1",
-        "resultSchemaVersion": "TRADING_ANALYTICS_RESULT_SCHEMA_V1",
-        "resultHashSpecificationVersion": "TRADING_ANALYTICS_RESULT_HASH_V1",
+        "resultSchemaVersion": "TRADING_ANALYTICS_RESULT_SCHEMA_V2",
+        "resultHashSpecificationVersion": "TRADING_ANALYTICS_RESULT_HASH_V2",
         "retryPolicyVersion": "ANALYTICS_RETRY_V1",
         "resultDeliveryPolicy": {
             "policyVersion": "ANALYTICS_RESULT_DELIVERY_V1",
@@ -205,8 +207,7 @@ def test_input_transport_checks_exact_bytes_before_parsing(monkeypatch: Any) -> 
 
 
 def test_result_digest_matches_context_fixed_vector_and_payload_cap() -> None:
-    path = FIXTURE.with_name("result-integrity-v1.json")
-    vector = json.loads(path.read_text(encoding="utf-8"))
+    vector = json.loads(RESULT_FIXTURE.read_text(encoding="utf-8"))
     manifest = vector["resultDigestManifest"]
     computed = finish_sections(
         copy.deepcopy(vector["sections"]),
@@ -217,9 +218,24 @@ def test_result_digest_matches_context_fixed_vector_and_payload_cap() -> None:
     assert computed["counts"] == vector["counts"]
     assert computed["sectionDigests"] == vector["sectionDigests"]
     assert computed["evidenceHash"] == vector["evidenceHash"]
+    assert computed["resultDigestManifest"] == manifest
     assert computed["resultHash"] == vector["expectedResultHash"]
     with pytest.raises(AnalyticsContractError, match="RESULT_PAYLOAD_TOO_LARGE"):
         bounded_analytics_json({"payload": "x" * 1000}, 100)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("resultSchemaVersion", "TRADING_ANALYTICS_RESULT_SCHEMA_V1"),
+        ("resultHashSpecificationVersion", "TRADING_ANALYTICS_RESULT_HASH_V1"),
+    ],
+)
+def test_result_v1_and_mixed_version_pairs_are_refused(field: str, value: str) -> None:
+    request = _request()
+    validate_create_identity(request)
+    with pytest.raises(AnalyticsContractError, match="VERSION_INCOMPATIBLE"):
+        validate_create_identity({**request, field: value})
 
 
 class MemoryAnalyticsRepository:

@@ -1517,8 +1517,8 @@ components:
         capabilitySnapshot: { type: array, items: { $ref: '#/components/schemas/InternalAnalysisCapability' } }
         expectedInputHash: { $ref: '#/components/schemas/TradingSha256' }
         inputHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_INPUT_HASH_V1] }
-        resultSchemaVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_SCHEMA_V1] }
-        resultHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V1] }
+        resultSchemaVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_SCHEMA_V2] }
+        resultHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V2] }
         retryPolicyVersion: { type: string, enum: [ANALYTICS_RETRY_V1] }
         resultDeliveryPolicy: { $ref: '#/components/schemas/AnalyticsResultDeliveryPolicy' }
         deletionGeneration:
@@ -2142,7 +2142,7 @@ components:
     AnalyticsExposurePair:
       type: object
       additionalProperties: false
-      required: [lossId, entryId, currency, lossNotional, entryNotional, absoluteDelta, ratio, percentageDelta, sameInstrument, sameDirection, baselineEpisodeIds, baselineMedian, baselineRatio, baselineDelta, baselineReason]
+      required: [lossId, entryId, currency, lossNotional, entryNotional, absoluteDelta, ratio, percentageDelta, sameInstrument, sameDirection, baselineGroupId, baselineEpisodeCount, baselineMedian, baselineRatio, baselineDelta, baselineReason]
       properties:
         lossId: { type: string }
         entryId: { type: string }
@@ -2154,7 +2154,8 @@ components:
         percentageDelta: { $ref: '#/components/schemas/TradingRational' }
         sameInstrument: { type: boolean }
         sameDirection: { type: boolean }
-        baselineEpisodeIds: { type: array, uniqueItems: true, items: { type: string } }
+        baselineGroupId: { type: string, nullable: true, description: baselineGroups의 한 항목. baselineEpisodeCount가 0이면 null이다. }
+        baselineEpisodeCount: { type: integer, minimum: 0, description: 이 pair의 기준선은 그 묶음 episodeIds의 앞에서 이 개수만큼이다. }
         baselineMedian: { $ref: '#/components/schemas/AnalyticsNullableRational' }
         baselineRatio: { $ref: '#/components/schemas/AnalyticsNullableRational' }
         baselineDelta: { $ref: '#/components/schemas/AnalyticsNullableRational' }
@@ -2166,10 +2167,23 @@ components:
       properties:
         currency: { type: string }
         distribution: { $ref: '#/components/schemas/AnalyticsDistribution' }
+    AnalyticsBaselineGroup:
+      type: object
+      additionalProperties: false
+      description: |
+        여러 pair가 함께 쓰는 이전 거래 목록이다(ADR-107). baselineGroupId는 `instrumentId:direction:currency`다.
+        episodeIds는 `(closedAt, openedAt, instrumentId, episodeId)` 순서이며 ID 순서가 아니다.
+      required: [baselineGroupId, instrumentId, direction, currency, episodeIds]
+      properties:
+        baselineGroupId: { type: string }
+        instrumentId: { type: string }
+        direction: { type: string, enum: [LONG, SHORT] }
+        currency: { type: string }
+        episodeIds: { type: array, minItems: 1, uniqueItems: true, items: { type: string } }
     AnalyticsExposureValues:
       type: object
       additionalProperties: false
-      required: [pairCount, increasedCount, equalCount, decreasedCount, medianNextEntryVsLossEpisodeRatio, ratioDistribution, percentageDeltaDistribution, absoluteDeltaByCurrency, pairs]
+      required: [pairCount, increasedCount, equalCount, decreasedCount, medianNextEntryVsLossEpisodeRatio, ratioDistribution, percentageDeltaDistribution, absoluteDeltaByCurrency, baselineGroups, pairs]
       properties:
         pairCount: { type: integer, minimum: 0 }
         increasedCount: { type: integer, minimum: 0 }
@@ -2179,6 +2193,7 @@ components:
         ratioDistribution: { type: object, nullable: true, allOf: [ { $ref: '#/components/schemas/AnalyticsDistribution' } ] }
         percentageDeltaDistribution: { type: object, nullable: true, allOf: [ { $ref: '#/components/schemas/AnalyticsDistribution' } ] }
         absoluteDeltaByCurrency: { type: array, items: { $ref: '#/components/schemas/AnalyticsCurrencyDistribution' } }
+        baselineGroups: { type: array, items: { $ref: '#/components/schemas/AnalyticsBaselineGroup' } }
         pairs: { type: array, items: { $ref: '#/components/schemas/AnalyticsExposurePair' } }
     AnalyticsHoldingValues:
       type: object
@@ -2296,7 +2311,10 @@ components:
       required: [entryId, role, openedAt, membershipId]
       properties:
         entryId: { type: string }
-        role: { type: string, enum: [REVERSAL_SEPARATE, SAME_TIMESTAMP, AFTER_WINDOW, MISSING_STABLE_EPISODE_TIME, SELECTED_EARLIEST, LATER_NOT_LINKED] }
+        role:
+          type: string
+          enum: [REVERSAL_SEPARATE, SAME_TIMESTAMP, MISSING_STABLE_EPISODE_TIME, SELECTED_EARLIEST, LATER_NOT_LINKED]
+          description: 손실 종료 뒤 30분을 넘긴 진입은 후보가 아니다. SELECTION_BOUNDARY membership의 ENTRY_AFTER_WINDOW로만 남는다(ADR-107).
         openedAt: { type: string, format: date-time, nullable: true }
         membershipId: { type: string }
     AnalyticsLossEntryRelation:
@@ -2329,15 +2347,15 @@ components:
       properties:
         sectionType: { type: string, enum: [OUTCOME_CLASSIFICATIONS, OBSERVATIONS, METRICS, RELATIONS, EVIDENCE_MEMBERSHIPS, FINDINGS] }
         itemCount: { type: integer, minimum: 0 }
-        hashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V1] }
+        hashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V2] }
         sectionHash: { $ref: '#/components/schemas/TradingSha256' }
     AnalyticsResultDigestManifest:
       type: object
       additionalProperties: false
       required: [resultHashSpecificationVersion, resultSchemaVersion, inputHash, inputHashSpecificationVersion, analysisConfigHash, targetVersionSet, counts, sectionDigests]
       properties:
-        resultHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V1] }
-        resultSchemaVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_SCHEMA_V1] }
+        resultHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V2] }
+        resultSchemaVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_SCHEMA_V2] }
         inputHash: { $ref: '#/components/schemas/TradingSha256' }
         inputHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_INPUT_HASH_V1] }
         analysisConfigHash: { $ref: '#/components/schemas/TradingSha256' }
@@ -2365,8 +2383,8 @@ components:
         inputHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_INPUT_HASH_V1] }
         analysisConfigHash: { $ref: '#/components/schemas/TradingSha256' }
         targetVersionSet: { $ref: '#/components/schemas/InternalAnalyticsVersionSet' }
-        resultSchemaVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_SCHEMA_V1] }
-        resultHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V1] }
+        resultSchemaVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_SCHEMA_V2] }
+        resultHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V2] }
         counts: { $ref: '#/components/schemas/AnalyticsResultCounts' }
         sectionDigests: { type: array, minItems: 6, maxItems: 6, items: { $ref: '#/components/schemas/AnalyticsResultSectionDigest' } }
         evidenceHash: { $ref: '#/components/schemas/TradingSha256' }
@@ -2388,8 +2406,8 @@ components:
         analysisConfigHash: { $ref: '#/components/schemas/TradingSha256' }
         inputHash: { $ref: '#/components/schemas/TradingSha256' }
         inputHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_INPUT_HASH_V1] }
-        resultSchemaVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_SCHEMA_V1] }
-        resultHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V1] }
+        resultSchemaVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_SCHEMA_V2] }
+        resultHashSpecificationVersion: { type: string, enum: [TRADING_ANALYTICS_RESULT_HASH_V2] }
         counts: { $ref: '#/components/schemas/AnalyticsResultCounts' }
         sectionDigests: { type: array, minItems: 6, maxItems: 6, items: { $ref: '#/components/schemas/AnalyticsResultSectionDigest' } }
         resultDigestManifest: { $ref: '#/components/schemas/AnalyticsResultDigestManifest' }

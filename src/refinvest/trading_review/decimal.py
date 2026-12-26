@@ -10,6 +10,23 @@ from fractions import Fraction
 from refinvest.trading_review.errors import FailureCode, FailureStage, fail
 
 DECIMAL_PATTERN = re.compile(r"^-?(0|[1-9][0-9]*)(\.[0-9]+)?$", re.ASCII)
+INTEGER_PATTERN = re.compile(r"-?[0-9]+", re.ASCII)
+
+
+def _integer_text(value: int) -> str:
+    """Spell an integer of any size.
+
+    ``str`` refuses integers over 4,300 digits, which the exact mean of about a thousand ratios
+    reaches. That limit guards the parsing of outside input and stays on; ``Decimal`` is exact here.
+    """
+    return str(Decimal(value))
+
+
+def _integer(text: str) -> int:
+    """Read back what :func:`_integer_text` wrote; ``int`` has the same limit as ``str``."""
+    if not INTEGER_PATTERN.fullmatch(text):
+        raise ValueError("rational part must be an integer")
+    return int(Decimal(text))
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,15 +110,22 @@ class ExactRational:
     denominator: str
 
     def __post_init__(self) -> None:
-        if int(self.denominator) <= 0:
+        if _integer(self.denominator) <= 0:
             raise ValueError("rational denominator must be positive")
+
+    @classmethod
+    def from_fraction(cls, value: Fraction) -> ExactRational:
+        return cls(_integer_text(value.numerator), _integer_text(value.denominator))
 
     @classmethod
     def divide(cls, numerator: Decimal, denominator: Decimal) -> ExactRational:
         if denominator == 0:
             raise ZeroDivisionError("rational denominator must be non-zero")
-        fraction = Fraction(numerator) / Fraction(denominator)
-        return cls(str(fraction.numerator), str(fraction.denominator))
+        return cls.from_fraction(Fraction(numerator) / Fraction(denominator))
+
+    @property
+    def fraction(self) -> Fraction:
+        return Fraction(_integer(self.numerator), _integer(self.denominator))
 
     @property
     def value(self) -> Decimal:

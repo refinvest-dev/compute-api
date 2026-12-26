@@ -48,12 +48,11 @@ OUTCOME_CAPS = (Capability.CLOSED_OUTCOME, Capability.FEES, Capability.STABLE_EP
 
 
 def _rational(value: Fraction | Decimal | int) -> ExactRational:
-    fraction = Fraction(value)
-    return ExactRational(str(fraction.numerator), str(fraction.denominator))
+    return ExactRational.from_fraction(Fraction(value))
 
 
 def _fraction(value: ExactRational) -> Fraction:
-    return Fraction(int(value.numerator), int(value.denominator))
+    return value.fraction
 
 
 def median(values: Iterable[Fraction | Decimal | int]) -> ExactRational:
@@ -394,7 +393,7 @@ def _build_reentry(
                 candidate_roles.append((entry, "SAME_TIMESTAMP"))
                 audited[entry.episode_id].add("ENTRY_AT_SAME_TIMESTAMP")
             elif instant > cutoff:
-                candidate_roles.append((entry, "AFTER_WINDOW"))
+                # Not a candidate of this loss: only audited boundary evidence (ADR-107).
                 audited[entry.episode_id].add("ENTRY_AFTER_WINDOW")
             elif instant > utc(loss.closed_at):
                 time_reasons = _time_reasons(entry)

@@ -22,6 +22,7 @@ Scalar의 Python 문자열 정렬과 ID set의 UTF-16 정렬은 다르므로, �
 UTC 변환, 호출자 mutation·후속 호출 독립성을 직접 검증한다.
 
 정규화·Engine의 후보 선정, AFTER_WINDOW 감사 후보, Evidence·값·정렬/hash 규칙은 유지한다.
+(이 문서의 측정과 bytes는 V1 결과다. 현재 결과는 [V2](ANALYTICS_RESULT_V2.md)다.)
 API·worker 조율·SQL·migration·설정·OpenAPI·Context golden fixture는 변경하지 않는다.
 
 ## 2. 전후 비교 방법

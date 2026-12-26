@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from random import Random
+from sys import get_int_max_str_digits
 
 import pytest
 
@@ -27,7 +28,7 @@ from refinvest.trading_review.analytics.model import (
     Outcome,
     ReentryValues,
 )
-from refinvest.trading_review.decimal import ScaledDecimal
+from refinvest.trading_review.decimal import ExactRational, ScaledDecimal
 from refinvest.trading_review.hashing import canonical_json_bytes
 from refinvest.trading_review.model import (
     AllocationAction,
@@ -212,7 +213,7 @@ def run(
     [
         (1, "10:29:59", "A", AllocationAction.OPEN, True, "SELECTED_EARLIEST"),
         (2, "10:30", "A", AllocationAction.OPEN, True, "SELECTED_EARLIEST"),
-        (3, "10:30:00.000001", "A", AllocationAction.OPEN, False, "AFTER_WINDOW"),
+        (3, "10:30:00.000001", "A", AllocationAction.OPEN, False, None),
         (4, "10:00", "A", AllocationAction.OPEN, False, "SAME_TIMESTAMP"),
         (5, "10:00", "A", AllocationAction.REVERSAL_OPEN, False, "REVERSAL_SEPARATE"),
         (6, "10:10", "A", AllocationAction.OPEN, True, "SELECTED_EARLIEST"),
@@ -240,7 +241,13 @@ def test_reentry_boundary_scenarios_1_to_7(
     assert metric.values.eligible_loss_count == 1
     assert metric.values.loss_with_entry_count == int(expected_entry)
     assert rational(metric.values.entry_within_window_rate) == int(expected_entry)
-    assert metric.relations[0].candidates[0].role == role
+    if role is None:
+        assert metric.relations[0].candidates == ()
+        assert (entry[0].episode_id, "SELECTION_BOUNDARY", ("ENTRY_AFTER_WINDOW",)) in [
+            (item.episode_id, item.role, item.reasons) for item in metric.excluded_membership
+        ]
+    else:
+        assert metric.relations[0].candidates[0].role == role
     assert metric.relations[0].related_entry_ids == (
         (entry[0].episode_id,) if expected_entry else ()
     )
@@ -682,6 +689,39 @@ def test_invalid_analysis_config_fails_validation(change):
             ),
             **change,
         )
+
+
+def test_distribution_mean_is_exact_beyond_the_integer_text_limit():
+    random = Random(20260101)
+    ratios = [
+        Fraction(random.randint(10**9, 10**11), random.randint(10**9, 10**11)) for _ in range(1500)
+    ]
+    limit = get_int_max_str_digits()
+    result = distribution(ratios)
+    assert result.mean is not None
+    assert min(len(result.mean.numerator), len(result.mean.denominator)) > limit > 0
+    assert result.mean.fraction == sum(ratios) / len(ratios)
+    assert result == distribution(list(reversed(ratios)))
+    assert get_int_max_str_digits() == limit
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("digits", [1, 28, 29, 4300, 4301, 20000])
+def test_exact_rational_text_is_plain_canonical_and_reversible(sign, digits):
+    # The digits are known here, so the expected text needs no conversion under test.
+    text = "1" + "0" * (digits - 1)
+    value = Fraction(sign * 10 ** (digits - 1), 3)
+    with localcontext() as context:
+        context.prec = 5  # the text must not depend on the caller's decimal precision
+        exact = ExactRational.from_fraction(value)
+        assert exact == ExactRational(("-" if sign < 0 else "") + text, "3")
+        assert exact.fraction == value
+
+
+@pytest.mark.parametrize("denominator", ["0", "-1", "1.5", "1e3", "NaN", "", " 1", "1_0"])
+def test_exact_rational_refuses_a_denominator_that_is_not_a_positive_integer(denominator):
+    with pytest.raises(ValueError):
+        ExactRational("1", denominator)
 
 
 def test_empty_analysis_period_fails_validation():
