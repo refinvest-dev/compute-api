@@ -48,12 +48,11 @@ OUTCOME_CAPS = (Capability.CLOSED_OUTCOME, Capability.FEES, Capability.STABLE_EP
 
 
 def _rational(value: Fraction | Decimal | int) -> ExactRational:
-    fraction = Fraction(value)
-    return ExactRational(str(fraction.numerator), str(fraction.denominator))
+    return ExactRational.from_fraction(Fraction(value))
 
 
 def _fraction(value: ExactRational) -> Fraction:
-    return Fraction(int(value.numerator), int(value.denominator))
+    return value.fraction
 
 
 def median(values: Iterable[Fraction | Decimal | int]) -> ExactRational:
