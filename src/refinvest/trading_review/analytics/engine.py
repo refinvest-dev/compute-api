@@ -36,6 +36,7 @@ from refinvest.trading_review.model import (
     ExecutionRecord,
     FuturesPositionEpisode,
     InstrumentDescriptor,
+    PositionAllocation,
     ReconciliationStatus,
     ReconstructionStatus,
 )
@@ -244,6 +245,21 @@ def _finding(status: MetricStatus, enough: bool) -> FindingEligibility:
     return FindingEligibility.ELIGIBLE if enough else FindingEligibility.INELIGIBLE_SAMPLE
 
 
+def _opening_allocation(episode: FuturesPositionEpisode) -> PositionAllocation | None:
+    """The allocation that opened the episode.
+
+    Found by action: a published manifest orders allocations by allocationId, not by execution.
+    """
+    return next(
+        (
+            item
+            for item in episode.allocations
+            if item.action in (AllocationAction.OPEN, AllocationAction.REVERSAL_OPEN)
+        ),
+        None,
+    )
+
+
 def _initial_notional(
     episode: FuturesPositionEpisode,
     executions: dict[str, ExecutionRecord | AnalyticsExecutionInput],
@@ -254,14 +270,7 @@ def _initial_notional(
         or episode.initial_quantity is None
     ):
         return None
-    opening = next(
-        (
-            item
-            for item in episode.allocations
-            if item.action in (AllocationAction.OPEN, AllocationAction.REVERSAL_OPEN)
-        ),
-        None,
-    )
+    opening = _opening_allocation(episode)
     terms = instruments.get(episode.instrument_id)
     execution = executions.get(opening.execution_record_id) if opening else None
     if terms is None or execution is None:
@@ -279,14 +288,7 @@ def _notional_inputs(
     executions: dict[str, ExecutionRecord | AnalyticsExecutionInput],
     instruments: dict[str, InstrumentDescriptor],
 ) -> tuple[tuple[str, str, str], ...]:
-    opening = next(
-        (
-            item
-            for item in episode.allocations
-            if item.action in (AllocationAction.OPEN, AllocationAction.REVERSAL_OPEN)
-        ),
-        None,
-    )
+    opening = _opening_allocation(episode)
     if opening is None or episode.initial_quantity is None:
         return ()
     execution = executions.get(opening.execution_record_id)
@@ -382,10 +384,11 @@ def _build_reentry(
                 continue
             instant = utc(entry.opened_at)
             quality = _quality_reasons(entry)
-            opening = entry.allocations[0].action if entry.allocations else None
             if quality:
                 continue
-            if opening is AllocationAction.REVERSAL_OPEN:
+            opening = _opening_allocation(entry)
+            opening_action = opening.action if opening else None
+            if opening_action is AllocationAction.REVERSAL_OPEN:
                 if utc(loss.closed_at) <= instant <= cutoff:
                     candidate_roles.append((entry, "REVERSAL_SEPARATE"))
                     audited[entry.episode_id].add("ENTRY_IS_REVERSAL")
@@ -401,7 +404,7 @@ def _build_reentry(
                     missing_capability = True
                     audited[entry.episode_id].update(time_reasons)
                     candidate_roles.append((entry, "MISSING_STABLE_EPISODE_TIME"))
-                elif opening is AllocationAction.OPEN:
+                elif opening_action is AllocationAction.OPEN:
                     qualified.append(entry)
         earliest = min(
             (utc(entry.opened_at) for entry in qualified if entry.opened_at), default=None

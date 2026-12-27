@@ -32,7 +32,9 @@ The V1 config pins UTC `[startInclusive,endExclusive)`, `PT30M`, outcome and
 funding policies, baseline policy, and separate metric/finding minimums. Exact
 Decimal products and integer microsecond durations feed reduced rational values.
 Ordering follows the definition's loss, entry, baseline, and holding keys, so
-input order and repeated execution do not affect the logical result. Canonical
+input order and repeated execution do not affect the logical result. An episode's
+allocations arrive in the manifest's `allocationId` order, not in execution order,
+so the opening allocation is found by its `OPEN` or `REVERSAL_OPEN` action. Canonical
 JSON equality is tested using the existing normalization serializer. A new
 Analytics result hash is intentionally deferred until its full projection and
 artifact format are specified by Context; this package does not invent one.
