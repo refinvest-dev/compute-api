@@ -195,6 +195,13 @@ def episode(
     return result, records  # type: ignore[return-value]
 
 
+def closing_first(
+    item: tuple[FuturesPositionEpisode, tuple[ExecutionRecord, ExecutionRecord]],
+) -> tuple[FuturesPositionEpisode, tuple[ExecutionRecord, ExecutionRecord]]:
+    """Store the closing allocation first, as a published manifest may (allocationId order)."""
+    return replace(item[0], allocations=item[0].allocations[::-1]), item[1]
+
+
 def run(
     *items: tuple[FuturesPositionEpisode, tuple[ExecutionRecord, ExecutionRecord]],
     end: str = "12:00",
@@ -208,6 +215,7 @@ def run(
     )
 
 
+@pytest.mark.parametrize("stored", [lambda item: item, closing_first], ids=["opened", "closed"])
 @pytest.mark.parametrize(
     ("scenario", "entry_open", "entry_instrument", "entry_action", "expected_entry", "role"),
     [
@@ -221,7 +229,7 @@ def run(
     ],
 )
 def test_reentry_boundary_scenarios_1_to_7(
-    scenario, entry_open, entry_instrument, entry_action, expected_entry, role
+    scenario, entry_open, entry_instrument, entry_action, expected_entry, role, stored
 ):
     loss = episode(
         f"L{scenario:02d}",
@@ -235,7 +243,7 @@ def test_reentry_boundary_scenarios_1_to_7(
         instrument=entry_instrument,
         opening=entry_action,
     )
-    metric = run(loss, entry)[0]
+    metric = run(stored(loss), stored(entry))[0]
     assert metric.status is MetricStatus.AVAILABLE
     assert isinstance(metric.values, ReentryValues)
     assert metric.values.eligible_loss_count == 1
@@ -671,6 +679,40 @@ def test_input_order_repetition_and_evidence_order_are_deterministic():
         "Lorder",
     )
     assert all(ref.source_rows for ref in expected[0].evidence_references)
+
+
+def test_stored_allocation_order_does_not_change_the_metrics():
+    items = (
+        *prior("order"),
+        episode("Lorder", opened="09:40", closing=AllocationAction.REVERSAL_CLOSE),
+        episode("Rorder", opened="10:00", closed="10:20", opening=AllocationAction.REVERSAL_OPEN),
+        episode("Eorder", opened="10:25", closed="11:00", outcome="WIN", initial="150"),
+    )
+    expected = run(*items)
+    assert expected[0].values.related_entry_count == 2
+    assert expected[1].values.pair_count == 2
+    for metric, reordered in zip(expected, run(*map(closing_first, items)), strict=True):
+        assert reordered.values == metric.values
+        assert reordered.status is metric.status
+        assert reordered.scalar_inputs == metric.scalar_inputs
+        assert [
+            (
+                relation.loss_id,
+                relation.related_entry_ids,
+                [(item.entry_id, item.role) for item in relation.candidates],
+            )
+            for relation in reordered.relations
+        ] == [
+            (
+                relation.loss_id,
+                relation.related_entry_ids,
+                [(item.entry_id, item.role) for item in relation.candidates],
+            )
+            for relation in metric.relations
+        ]
+        assert [
+            (item.episode_id, item.role, item.reasons) for item in reordered.excluded_membership
+        ] == [(item.episode_id, item.role, item.reasons) for item in metric.excluded_membership]
 
 
 @pytest.mark.parametrize(

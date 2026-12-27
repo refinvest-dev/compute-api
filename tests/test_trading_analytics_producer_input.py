@@ -18,6 +18,7 @@ from refinvest.contracts.normalization.result_integrity import (
 )
 from refinvest.trading_review import normalize_and_reconstruct
 from refinvest.trading_review.analytics import calculate_behavior_metrics
+from refinvest.trading_review.analytics.model import ExposureValues, ReentryValues, utc
 from tests.trading_review_support import (
     input_set_hash_for,
     normalization_identity_for,
@@ -144,6 +145,53 @@ def test_published_snapshot_count_is_accepted(trades: list[list[str]], snapshot_
     )
     assert len(episodes) == 1
     assert len(metrics) == 3
+
+
+def test_reentries_are_linked_from_the_published_allocation_order() -> None:
+    """The manifest orders allocations by allocationId, so a closing one may come first."""
+    count = 8
+    trades, positions = [], []
+    for index in range(count):
+        opened, closed = (f"2026-01-02 1{index // 6}:{index % 6}{unit}:01" for unit in (0, 5))
+        trades += [
+            trade_row(str(1800 + 2 * index), "BUY", "1", "10", time=opened),
+            trade_row(str(1801 + 2 * index), "SELL", "1", "9", "-1", time=closed),
+        ]
+        positions.append(
+            position_row("Long", "10", "9", "1", "1", "-1", opened=opened, closed=closed)
+        )
+    request, ledger, manifest = _published_inputs(trades, positions)
+    request["analysisConfig"] = {
+        **request["analysisConfig"],
+        "analysisPeriod": {
+            "startInclusive": "2026-01-02T00:00:00Z",
+            "endExclusive": "2026-01-03T00:00:00Z",
+        },
+    }
+
+    episodes, records, instruments, config = adapt_inputs(request, ledger, manifest)
+    # Both stored orders must be present, or this test would not cover the closing-first one.
+    assert {item.allocations[0].action.value for item in episodes} == {"OPEN", "CLOSE"}
+
+    reentry, exposure, _ = calculate_behavior_metrics(
+        episodes=episodes,
+        canonical_records=records,
+        instruments=instruments,
+        analysis_config=config,
+    )
+    assert isinstance(reentry.values, ReentryValues)
+    assert isinstance(exposure.values, ExposureValues)
+    # Each trade opens five minutes after the previous loss; the last loss has no later entry.
+    # Counts alone do not show a skipped entry: a later one within the window takes its place.
+    ordered = [item.episode_id for item in sorted(episodes, key=lambda item: utc(item.opened_at))]
+    following = dict(zip(ordered, ordered[1:], strict=False))
+    assert reentry.values.eligible_loss_count == count
+    assert reentry.values.related_entry_count == count - 1
+    assert {item.loss_id: item.related_entry_ids for item in reentry.relations} == {
+        loss: (following[loss],) if loss in following else () for loss in ordered
+    }
+    assert {item.elapsed_microseconds for item in reentry.relations} == {300_000_000, None}
+    assert exposure.values.pair_count == count - 1
 
 
 @pytest.mark.parametrize("declared", [2, "3", None])
