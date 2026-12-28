@@ -1,8 +1,8 @@
 # Analytics 결과 V2와 정확한 분수의 자릿수
 
 2026-12-26. 정본은 Context ADR-107의
-[결과 크기 정책](../../../context/docs/TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)과
-[Result V2](../../../context/docs/TRADING_ANALYTICS_RESULT_INTEGRITY.md#result-v2-adr-107)다.
+[결과 크기 정책](../../../context/docs/trading-review/analysis/TRADING_REVIEW_ANALYSIS_RESULT_SIZE_POLICY.md)과
+[Result V2](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_INTEGRITY.md#result-v2-adr-107)다.
 이 문서는 Compute의 구현 위치와 검증 근거만 기록한다.
 
 ## 1. 결과 V2

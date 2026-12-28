@@ -41,8 +41,8 @@ module 경로를 DB에 저장하지 않는다. Child target과 outcome dataclass
 정본은 Context의 ADR-065/066/067/070과 다음 문서다.
 
 - [입력 identity snapshot](TRADING_NORMALIZATION_IDENTITY.md)
-- [정본 결과 무결성](../../../context/docs/TRADING_NORMALIZATION_RESULT_INTEGRITY.md)
-- [정본 전달 정책](../../../context/docs/TRADING_NORMALIZATION_RESULT_DELIVERY.md)
+- [정본 결과 무결성](../../../context/docs/trading-review/compute-protocol/TRADING_NORMALIZATION_RESULT_INTEGRITY.md)
+- [정본 전달 정책](../../../context/docs/trading-review/compute-protocol/TRADING_NORMALIZATION_RESULT_DELIVERY.md)
 - [실행·발행 경계](TRADING_REVIEW_JOB_RUNTIME.md)
 
 OpenAPI, 정본 fixture, migration, Fee/Slippage·Temporal 계산, retry/deadline 정책은 변경하지 않았다.

@@ -90,8 +90,8 @@ worker 시작 전 실패다. 실패 로그·partial schema를 보존하며 재�
 새 schema·별도 포트의 publication 재실행은 통과했으며 생성한 관리 프로세스를 종료했다.
 
 정본은 ADR-063/064/065/067/070, [Job 운영 문서](TRADING_REVIEW_JOB_RUNTIME.md),
-[입력 identity](../../../context/docs/TRADING_NORMALIZATION_IDENTITY.md),
-[전달 정책](../../../context/docs/TRADING_NORMALIZATION_RESULT_DELIVERY.md)다.
+[입력 identity](../../../context/docs/trading-review/compute-protocol/TRADING_NORMALIZATION_IDENTITY.md),
+[전달 정책](../../../context/docs/trading-review/compute-protocol/TRADING_NORMALIZATION_RESULT_DELIVERY.md)다.
 OpenAPI·migration·fixed fixture·거래 계산·Temporal/Execution 의미론은 변경하지 않았다.
 
 ## 4. 남은 운영 위험과 후속 단계

@@ -86,10 +86,10 @@ capacity·CAS·grant 암호화·lease·발행·ACK·cleanup·DB clock·transacti
 Worker 정의와 공용 전달·Normalization HTTP handler 본문도 동일하다.
 API schema·OpenAPI·migration·fixture·계약 hash·Metric 계산·Temporal/Execution 정책은 그대로다.
 
-정본은 Context ADR-064/069/070과 [Job protocol](../../../context/docs/TRADING_ANALYTICS_JOB_PROTOCOL.md),
-[input identity](../../../context/docs/TRADING_ANALYTICS_INPUT_IDENTITY.md),
-[result integrity](../../../context/docs/TRADING_ANALYTICS_RESULT_INTEGRITY.md),
-[delivery](../../../context/docs/TRADING_ANALYTICS_RESULT_DELIVERY.md)다.
+정본은 Context ADR-064/069/070과 [Job protocol](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_JOB_PROTOCOL.md),
+[input identity](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_INPUT_IDENTITY.md),
+[result integrity](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_INTEGRITY.md),
+[delivery](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_DELIVERY.md)다.
 
 ## 4. 검증 결과와 한계
 

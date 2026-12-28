@@ -45,10 +45,10 @@ Engine 모델은 계약 내부로 들어오지 않는다. API transport 모델�
 
 정본은 Context ADR-060/069/070과 다음 문서다.
 
-- [입력 identity](../../../context/docs/TRADING_ANALYTICS_INPUT_IDENTITY.md)
-- [결과 무결성](../../../context/docs/TRADING_ANALYTICS_RESULT_INTEGRITY.md)
-- [결과 전달](../../../context/docs/TRADING_ANALYTICS_RESULT_DELIVERY.md)
-- [Job protocol](../../../context/docs/TRADING_ANALYTICS_JOB_PROTOCOL.md)
+- [입력 identity](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_INPUT_IDENTITY.md)
+- [결과 무결성](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_INTEGRITY.md)
+- [결과 전달](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_DELIVERY.md)
+- [Job protocol](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_JOB_PROTOCOL.md)
 - [Compute runtime](TRADING_ANALYTICS_RUNTIME.md)
 
 OpenAPI·migration·정본 fixture·VersionSet·지표 계산·Temporal/Execution 정책은 변경하지 않았다.
