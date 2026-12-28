@@ -95,9 +95,9 @@ Status/descriptor의 두 query를 새로운 transaction으로 묶거나 result �
 같다. API schema·OpenAPI·migration·fixture·계산·계약 모듈은 변경하지 않았다.
 
 정본은 Context ADR-063/064/065/067/070,
-[Normalization identity](../../../context/docs/TRADING_NORMALIZATION_IDENTITY.md),
-[version pin](../../../context/docs/TRADING_VERSIONING.md),
-[전달 정책](../../../context/docs/TRADING_NORMALIZATION_RESULT_DELIVERY.md)이며,
+[Normalization identity](../../../context/docs/trading-review/compute-protocol/TRADING_NORMALIZATION_IDENTITY.md),
+[version pin](../../../context/docs/trading-review/TRADING_VERSIONING.md),
+[전달 정책](../../../context/docs/trading-review/compute-protocol/TRADING_NORMALIZATION_RESULT_DELIVERY.md)이며,
 실제 runtime은 [기존 운영 문서](TRADING_REVIEW_JOB_RUNTIME.md)를 따른다.
 
 ## 4. 검증과 남은 경계

@@ -78,9 +78,9 @@ reason·current attempt/deletion metadata는 기존 wire validator와 adapter를
 API schema·OpenAPI·계약 hash·Metric·Temporal/Execution 의미론도 바꾸지 않았다.
 
 정본은 Context ADR-067/069/070과
-[Normalization 전달](../../../context/docs/TRADING_NORMALIZATION_RESULT_DELIVERY.md),
-[Analytics 전달](../../../context/docs/TRADING_ANALYTICS_RESULT_DELIVERY.md),
-[Analytics protocol](../../../context/docs/TRADING_ANALYTICS_JOB_PROTOCOL.md)이다.
+[Normalization 전달](../../../context/docs/trading-review/compute-protocol/TRADING_NORMALIZATION_RESULT_DELIVERY.md),
+[Analytics 전달](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_RESULT_DELIVERY.md),
+[Analytics protocol](../../../context/docs/trading-review/compute-protocol/TRADING_ANALYTICS_JOB_PROTOCOL.md)이다.
 
 ## 4. 검증과 환경 제약
 

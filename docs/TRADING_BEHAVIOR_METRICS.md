@@ -1,7 +1,7 @@
 # Trading Review behavior metric engine
 
 The pure analytics package is `src/refinvest/trading_review/analytics`. Its calculation
-source of truth is Context [`TRADING_ANALYTICS.md`](../../../context/docs/TRADING_ANALYTICS.md)
+source of truth is Context [`TRADING_ANALYTICS.md`](../../../context/docs/trading-review/TRADING_ANALYTICS.md)
 §§1–14 and ADR-060 at Context revision
 `bd1c26d5e63b4b3ba51932df77d1510362599a79`. Definition bundle
 `TRADING_BEHAVIOR_METRICS_V1` contains version `1` of:
