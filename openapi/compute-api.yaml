@@ -31,7 +31,7 @@ tags:
   - name: assets
     description: Asset/Calendar 참조 데이터 및 보류된 시계열 capability (`docs/USECASES.md`, ADR-049)
   - name: trading-review-jobs
-    description: Core 전용 normalization/reconciliation/analytics 비동기 runtime (`docs/TRADING_REVIEW_API.md`)
+    description: Core 전용 normalization/reconciliation/analytics 비동기 runtime (`docs/trading-review/TRADING_REVIEW_API.md`)
   - name: trading-review-payloads
     description: opaque terminal payload download와 Core persistence acknowledgement
 
@@ -1288,7 +1288,7 @@ components:
       additionalProperties: false
       additionalProperties: false
       required: [hashSpecificationVersion, tradingBookId, sourceImportSessionIds, artifactsByRole, sourceTimezone, reviewTimezone, declaredProduct, declaredPositionMode, targetVersionSet]
-      description: ADR-065 및 docs/TRADING_NORMALIZATION_IDENTITY.md의 RFC 8785 V1 canonical root. 이 object만 inputSetHash 대상이다.
+      description: ADR-065 및 docs/trading-review/compute-protocol/TRADING_NORMALIZATION_IDENTITY.md의 RFC 8785 V1 canonical root. 이 object만 inputSetHash 대상이다.
       properties:
         hashSpecificationVersion: { type: string, minLength: 1, description: V1 지원값은 TRADING_INPUT_SET_HASH_V1. 미지원 값은 INPUT_HASH_SPECIFICATION_UNSUPPORTED로 FAILED. }
         tradingBookId: { type: string, minLength: 1 }
